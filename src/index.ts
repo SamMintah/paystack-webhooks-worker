@@ -1,7 +1,4 @@
-import { Hono } from "hono";
+import { createApp } from "./app";
+import { HttpPaystackClient } from "./paystack/http-client";
 
-const app = new Hono<{ Bindings: Env }>();
-
-app.get("/health", (c) => c.json({ ok: true }));
-
-export default app;
+export default createApp((env) => new HttpPaystackClient(env.PAYSTACK_SECRET_KEY));
