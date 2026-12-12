@@ -10,7 +10,11 @@ export default defineConfig({
 				wrangler: { configPath: "./wrangler.jsonc" },
 				miniflare: {
 					// Passed to the setup file, which applies them to env.DB before tests run.
-					bindings: { TEST_MIGRATIONS: migrations },
+					bindings: {
+						TEST_MIGRATIONS: migrations,
+						// Test-only value; not a real Paystack key.
+						PAYSTACK_SECRET_KEY: "sk_test_vitest_only_secret",
+					},
 				},
 			};
 		}),

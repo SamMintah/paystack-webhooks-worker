@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Currency, PaystackClient } from "./paystack/client";
+import { verifyPaystackSignature } from "./paystack/signature";
 
 const CURRENCIES: readonly Currency[] = ["GHS", "NGN"];
 
@@ -56,6 +57,25 @@ export function createApp(getPaystack: (env: Env) => PaystackClient) {
 		}
 
 		return c.json({ reference, authorizationUrl }, 201);
+	});
+
+	app.post("/webhooks/paystack", async (c) => {
+		// Verify the signature over the raw bytes before parsing anything.
+		const rawBody = await c.req.text();
+		const signature = c.req.header("x-paystack-signature");
+		if (!(await verifyPaystackSignature(rawBody, signature, c.env.PAYSTACK_SECRET_KEY))) {
+			return c.json({ error: "invalid signature" }, 401);
+		}
+
+		let _event: unknown;
+		try {
+			_event = JSON.parse(rawBody);
+		} catch {
+			return c.json({ error: "invalid JSON" }, 400);
+		}
+
+		// Event handling comes later; acknowledge for now.
+		return c.json({ ok: true }, 200);
 	});
 
 	return app;
