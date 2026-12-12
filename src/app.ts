@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Currency, PaystackClient } from "./paystack/client";
 import { verifyPaystackSignature } from "./paystack/signature";
+import { applyPaymentResult } from "./payments/apply";
 
 const CURRENCIES: readonly Currency[] = ["GHS", "NGN"];
 
@@ -67,14 +68,33 @@ export function createApp(getPaystack: (env: Env) => PaystackClient) {
 			return c.json({ error: "invalid signature" }, 401);
 		}
 
-		let _event: unknown;
+		let event: { event?: unknown; data?: Record<string, unknown> };
 		try {
-			_event = JSON.parse(rawBody);
+			event = JSON.parse(rawBody);
 		} catch {
 			return c.json({ error: "invalid JSON" }, 400);
 		}
 
-		// Event handling comes later; acknowledge for now.
+		// Other event types are acknowledged and ignored.
+		if (event.event !== "charge.success") return c.json({ ok: true }, 200);
+
+		const { reference, amount, currency } = event.data ?? {};
+		if (typeof reference !== "string" || typeof amount !== "number" || typeof currency !== "string") {
+			console.error("charge.success webhook missing fields", { reference });
+			return c.json({ ok: true }, 200);
+		}
+
+		const outcome = await applyPaymentResult(c.env.DB, {
+			reference,
+			status: "success",
+			amount,
+			currency,
+			source: "webhook",
+		});
+		if (outcome === "unknown_reference") {
+			// Acknowledge so Paystack doesn't retry a reference we will never know about.
+			console.warn("charge.success for unknown payment reference", { reference });
+		}
 		return c.json({ ok: true }, 200);
 	});
 
